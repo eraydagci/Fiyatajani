@@ -24,13 +24,13 @@ object Checker {
         try {
             val found = when (item.type) {
                 TrackType.URL -> {
-                    val p = ProductFetcher.fetch(item.url)
+                    val p = ProductFetcher.fetch(ctx, item.url)
                     val price = p.price ?: throw Exception("Sayfada fiyat okunamadı")
                     Found(price, p.store, item.url, p.title)
                 }
                 TrackType.QUERY -> {
                     val sources = AppSettings(ctx).enabledSources()
-                    val all = SearchEngine.search(item.query, sources).flatMap { it.items }
+                    val all = SearchEngine.search(ctx, item.query, sources).flatMap { it.items }
                     val filter = SearchFilter(item.minPrice, item.maxPrice, item.strictMatch, item.excludeWords)
                     val best = Filters.apply(item.query, all, filter).firstOrNull()
                         ?: throw Exception("Filtreye uyan sonuç bulunamadı")

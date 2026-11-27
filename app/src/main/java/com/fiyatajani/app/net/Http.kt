@@ -27,6 +27,7 @@ object Http {
             )
             .build()
         client.newCall(req).execute().use { r ->
+            if (r.code == 403 || r.code == 429 || r.code == 503) throw BlockedException(r.code)
             if (!r.isSuccessful) {
                 throw IOException(
                     when (r.code) {
@@ -40,3 +41,5 @@ object Http {
         }
     }
 }
+
+class BlockedException(code: Int) : IOException("Site erişimi engelledi ($code)")

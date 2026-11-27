@@ -90,7 +90,7 @@ fun SearchScreen(vm: SearchVm) {
         focus.clearFocus()
         vm.loading = true
         scope.launch {
-            val res = SearchEngine.search(q, AppSettings(ctx).enabledSources())
+            val res = SearchEngine.search(ctx, q, AppSettings(ctx).enabledSources())
             vm.status = res.joinToString("  •  ") { r ->
                 "${r.source.name}: " + (r.error?.let { "hata ($it)" } ?: "${r.items.size}")
             }

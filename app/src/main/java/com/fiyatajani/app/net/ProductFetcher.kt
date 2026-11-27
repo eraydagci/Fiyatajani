@@ -1,5 +1,6 @@
 package com.fiyatajani.app.net
 
+import android.content.Context
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -23,8 +24,8 @@ object ProductFetcher {
     private val scriptRe =
         Regex(""""(?:sellingPrice|discountedPrice|salePrice|finalPrice|price)"\s*:\s*"?(\d+(?:[.,]\d+)?)""")
 
-    fun fetch(url: String): ProductInfo {
-        val html = Http.get(url)
+    suspend fun fetch(ctx: Context, url: String): ProductInfo {
+        val html = Fetch.html(ctx, url)
         val doc = Jsoup.parse(html, url)
         val store = url.toHttpUrlOrNull()?.host?.removePrefix("www.") ?: ""
         val title = doc.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }

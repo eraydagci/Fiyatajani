@@ -1,5 +1,6 @@
 package com.fiyatajani.app.net
 
+import android.content.Context
 import com.fiyatajani.app.model.SearchFilter
 import com.fiyatajani.app.model.SearchResult
 import com.fiyatajani.app.model.SourceProfile
@@ -30,7 +31,7 @@ object Sources {
         ),
         SourceProfile(
             id = "trendyol", name = "Trendyol", builtin = true, kind = "trendyol_api",
-            searchUrl = "https://public.trendyol.com/discovery-web-searchgw-service/v2/api/infinite-scroll/sr?q={q}&culture=tr-TR&pi=1",
+            searchUrl = "https://apigw.trendyol.com/discovery-web-searchgw-service/v2/api/infinite-scroll/sr?q={q}&culture=tr-TR&pi=1",
         ),
         SourceProfile(
             id = "hepsiburada", name = "Hepsiburada", builtin = true,
@@ -72,17 +73,47 @@ object SearchEngine {
     private const val MAX_PER_SOURCE = 60
 
     /** Tüm kaynakları paralel tarar. */
-    suspend fun search(query: String, sources: List<SourceProfile>): List<SourceResult> = coroutineScope {
-        sources.map { s -> async(Dispatchers.IO) { runSource(s, query) } }.awaitAll()
+    // Trendyol API çalışmazsa normal arama sayfası bu seçicilerle okunur
+    private val trendyolHtml = SourceProfile(
+        id = "trendyol_html", name = "Trendyol",
+        searchUrl = "https://www.trendyol.com/sr?q={q}",
+        itemSelector = ".p-card-wrppr, [class*=p-card-wrppr]",
+        titleSelector = ".prdct-desc-cntnr-name, [class*=prdct-desc-cntnr]",
+        priceSelector = ".prc-box-dscntd, .price-item, [class*=prc-box]",
+    )
+
+    suspend fun search(ctx: Context, query: String, sources: List<SourceProfile>): List<SourceResult> = coroutineScope {
+        sources.map { s -> async(Dispatchers.IO) { runSource(ctx, s, query) } }.awaitAll()
     }
 
-    private fun runSource(s: SourceProfile, query: String): SourceResult = try {
-        val url = s.searchUrl.replace("{q}", URLEncoder.encode(query.trim(), "UTF-8"))
-        val items = if (s.kind == "trendyol_api") parseTrendyol(Http.get(url, json = true), s.name)
-        else parseHtml(Http.get(url), url, s)
+    private suspend fun runSource(ctx: Context, s: SourceProfile, query: String): SourceResult = try {
+        val q = URLEncoder.encode(query.trim(), "UTF-8")
+        val url = s.searchUrl.replace("{q}", q)
+        val items = if (s.kind == "trendyol_api") {
+            val api = try {
+                parseTrendyol(Http.get(url, json = true), s.name)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            api.ifEmpty {
+                val u2 = trendyolHtml.searchUrl.replace("{q}", q)
+                parseHtml(Fetch.html(ctx, u2), u2, trendyolHtml)
+            }
+        } else {
+            parseHtml(Fetch.html(ctx, url), url, s)
+        }
         SourceResult(s, items, null)
     } catch (e: Exception) {
-        SourceResult(s, emptyList(), e.message ?: e.javaClass.simpleName)
+        SourceResult(s, emptyList(), shortError(e))
+    }
+
+    private fun shortError(e: Exception): String {
+        val m = e.message ?: e.javaClass.simpleName
+        return when {
+            e is java.net.UnknownHostException || m.contains("resolve host") -> "adres bulunamadı"
+            e is java.net.SocketTimeoutException -> "zaman aşımı"
+            else -> m.take(60)
+        }
     }
 
     private fun parseTrendyol(body: String, name: String): List<SearchResult> {
